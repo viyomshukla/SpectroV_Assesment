@@ -33,3 +33,11 @@ export const inr = (paise: number) => money.format(paise / 100);
 export const when = (iso: string) =>
   new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 export const words = (s: string) => s.replaceAll("_", " ");
+export const sentence = (s: string) => {
+  const w = words(s);
+  return w.charAt(0).toUpperCase() + w.slice(1);
+};
+
+const compact = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", notation: "compact", maximumFractionDigits: 2 });
+/** Shortens only from one lakh up, so smaller amounts stay exact. */
+export const inrCompact = (paise: number) => (paise >= 1_00_000_00 ? compact.format(paise / 100) : inr(paise));

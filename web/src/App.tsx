@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import type { Permission, Run, User } from "../../shared/types.ts";
 import { api } from "./api.ts";
+import { Icon, type IconName } from "./Icon.tsx";
 import { AuditPage, PaymentPage, PaymentsPage, ProductsPage, ReportPage, ReportsPage } from "./pages.tsx";
 import { WorkflowPanel } from "./WorkflowPanel.tsx";
 
@@ -10,6 +11,13 @@ interface Me {
   permissions: Permission[];
   planner: string;
 }
+
+const NAV: [string, string, IconName][] = [
+  ["/payments", "Payments", "payments"],
+  ["/products", "Products", "products"],
+  ["/reports", "Reports", "reports"],
+  ["/audit", "Audit trail", "audit"],
+];
 
 export function App() {
   const [users, setUsers] = useState<User[]>([]);
@@ -86,25 +94,22 @@ function Console({ me, users, onSwitch }: { me: Me; users: User[]; onSwitch: (id
     if (target) navigate(target);
   }, [active, navigate]);
 
-  const act = useCallback(
-    async (request: () => Promise<Run>) => {
-      setBusy(true);
-      setError(undefined);
-      try {
-        const run = await request();
-        // A live update may already have delivered a newer copy, so only fill the gap.
-        setRuns((all) => (all.some((r) => r.id === run.id) ? all : [run, ...all]));
-        setActiveId(run.id);
-        return true;
-      } catch (e) {
-        setError((e as Error).message);
-        return false;
-      } finally {
-        setBusy(false);
-      }
-    },
-    [],
-  );
+  const act = useCallback(async (request: () => Promise<Run>) => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      const run = await request();
+      // A live update may already have delivered a newer copy, so only fill the gap.
+      setRuns((all) => (all.some((r) => r.id === run.id) ? all : [run, ...all]));
+      setActiveId(run.id);
+      return true;
+    } catch (e) {
+      setError((e as Error).message);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }, []);
 
   const submit = async (goal: string) => {
     if (!goal.trim() || busy) return;
@@ -117,42 +122,54 @@ function Console({ me, users, onSwitch }: { me: Me; users: User[]; onSwitch: (id
     setActiveId(run.id);
   };
 
+  // The step that put this page on screen, if a workflow did.
+  const here = location.pathname + location.search;
+  const opener = active?.steps.findLast((s) => s.status === "succeeded" && s.path === here);
+
   return (
     <div className="shell">
+      <nav className="side" aria-label="Main">
+        <div className="brand">
+          <span className="logo"><Icon name="route" size={20} /></span>
+          WebIntentOS
+        </div>
+        <div className="links">
+          {NAV.map(([to, label, icon]) => <NavLink key={to} to={to}><Icon name={icon} />{label}</NavLink>)}
+        </div>
+        {me.user.role === "manager" && <Outage />}
+        <p className="note">Demo environment. No real money moves.</p>
+      </nav>
+
       <header className="top">
-        <div className="brand">Web<b>Intent</b>OS</div>
         <form className="intent" onSubmit={(e: FormEvent) => { e.preventDefault(); void submit(text); }}>
           <label htmlFor="goal" className="sr">What do you want to get done?</label>
-          <input
-            id="goal"
-            ref={input}
-            value={text}
-            maxLength={500}
-            autoComplete="off"
-            onChange={(e) => setText(e.target.value)}
-            placeholder="State a goal, e.g. find why #4821 failed and retry it"
-          />
-          <kbd>Ctrl K</kbd>
-          <button className="primary" disabled={busy || !text.trim()}>Build workflow</button>
+          <div className="field">
+            <Icon name="search" />
+            <input
+              id="goal"
+              ref={input}
+              value={text}
+              maxLength={500}
+              autoComplete="off"
+              onChange={(e) => setText(e.target.value)}
+              placeholder="State a goal, e.g. find why #4821 failed and retry it"
+            />
+            <kbd>Ctrl K</kbd>
+          </div>
+          <button className="primary" disabled={busy || !text.trim()}>{busy ? "Working…" : "Build workflow"}</button>
         </form>
         <label className="who">
           <span className="sr">Demo user</span>
+          <span className="avatar" aria-hidden>{me.user.name[0]}</span>
           <select value={me.user.id} onChange={(e) => onSwitch(e.target.value)}>
             {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
           </select>
         </label>
       </header>
 
-      <nav className="side" aria-label="Main">
-        <NavLink to="/payments">Payments</NavLink>
-        <NavLink to="/products">Products</NavLink>
-        <NavLink to="/reports">Reports</NavLink>
-        <NavLink to="/audit">Audit trail</NavLink>
-        {me.user.role === "manager" && <Outage />}
-      </nav>
-
       <main>
         {error && <p className="error" role="alert">{error}</p>}
+        {opener && <p className="via"><Icon name="route" size={16} /> Opened by your workflow: {opener.label}</p>}
         <Routes>
           <Route path="/payments" element={<PaymentsPage version={version} />} />
           <Route path="/payments/:id" element={<PaymentPage version={version} />} />
@@ -188,8 +205,8 @@ function Outage() {
       <legend>Simulate outage</legend>
       {gateways.map((g) => (
         <label key={g.name}>
+          <span>{g.name}<small className={g.up ? "" : "down"}>{g.up ? "Operational" : "Down"}</small></span>
           <input type="checkbox" checked={!g.up} onChange={(e) => void api(`/gateways/${g.name}`, { up: !e.target.checked }).finally(load)} />
-          {g.name}
         </label>
       ))}
     </fieldset>
