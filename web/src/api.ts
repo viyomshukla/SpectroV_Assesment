@@ -7,7 +7,9 @@ export async function api<T>(url: string, body?: unknown): Promise<T> {
     body: JSON.stringify(body),
   });
   if (res.status === 204) return undefined as T;
-  const data = await res.json().catch(() => ({ error: "The server is not responding." }));
+  const data = await res.json().catch(() => {
+    throw new Error("The server is not responding.");
+  });
   if (!res.ok) throw new Error(data.error ?? "Something went wrong.");
   return data as T;
 }

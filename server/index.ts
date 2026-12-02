@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import { createApp } from "./app.ts";
-import { DB_PATH, DIST, PORT, STEP_DELAY_MS } from "./config.ts";
+import { DB_PATH, DIST, HOST, PORT, STEP_DELAY_MS } from "./config.ts";
 import { openDb } from "./db.ts";
 import { Engine } from "./engine.ts";
 import { planner } from "./planner/index.ts";
@@ -18,8 +18,8 @@ server.on("error", (e: NodeJS.ErrnoException) => {
 
 // Claim the port first: starting the engine marks unfinished runs as interrupted,
 // which must not happen while another copy is still running them.
-server.listen(PORT, "127.0.0.1", () => {
+server.listen(PORT, HOST, () => {
   const db = openDb(DB_PATH);
   server.on("request", createApp(db, new Engine(db, planner, STEP_DELAY_MS), DIST));
-  console.log(`WebIntentOS API on http://127.0.0.1:${PORT}`);
+  console.log(`WebIntentOS API on http://${HOST}:${PORT}`);
 });

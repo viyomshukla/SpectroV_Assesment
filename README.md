@@ -10,7 +10,7 @@ The demo is a payment operations console. Payments, gateways and sign-in are sim
 
 ## Quick start
 
-Requires Node.js 24 or later. No database setup is needed.
+Requires Node.js 24. No database setup is needed.
 
 ```sh
 npm install
@@ -35,6 +35,7 @@ Each goal sends Groq your text, the current page path and the customer names. Ne
 | `GROQ_MODEL` | Must support Groq's strict structured outputs | `openai/gpt-oss-120b` |
 | `STEP_DELAY_MS` | Pause before each attempt at a step, so people can follow along | `700` |
 | `PORT` | API server port. `npm run dev` expects the default | `8787` |
+| `HOST` | API server address. Hosting platforms need `0.0.0.0` | `127.0.0.1` |
 
 ## Commands
 
@@ -101,12 +102,22 @@ Choose a demo user at the top right.
 
 Run `npm run reset` on the day, because sample payments are dated relative to the reset.
 
-1. As Manager, tick **Simulate outage: NovaPay**. Enter "Find why #4821 failed and retry it" and approve. The app switches gateway and charges once.
+1. As Manager, turn on the **NovaPay** switch under **Simulate outage**. Enter "Find why #4821 failed and retry it" and approve. The app switches gateway and charges once.
 2. Enter "Retry #4822" and approve. The card has expired, so the app asks what to do.
 3. Enter "Investigate today's failed transactions". The page regroups by root cause.
 4. Enter "Prepare a report using last month's data and export it" and approve. Download the CSV.
 5. As Support, enter "Refund #4816". It exceeds the role's limit, so it is denied.
 6. As Manager, open **Audit trail**.
+
+## Deployment
+
+The client runs on Vercel and the API on Render's free plan. Vercel forwards `/api` to Render, so the browser sees one address.
+
+1. **Render:** choose **New > Blueprint**, pick this repository, and enter `GROQ_API_KEY` when asked. Settings come from `render.yaml`.
+2. Check that `https://<your-service>.onrender.com/api/users` returns the three demo users. If the address differs from the one in `vercel.json`, update `vercel.json` and push.
+3. **Vercel:** choose **Add New > Project** and import this repository. Settings come from `vercel.json`.
+
+Render's free plan sleeps after 15 idle minutes and takes about a minute to wake. Sample data and history reset whenever it restarts.
 
 ## Project structure
 
@@ -123,7 +134,7 @@ data/       Local SQLite database, created on first run
 
 ## Limitations
 
-- Demo sign-in has no passwords, and sessions are lost when the server restarts. Do not deploy it as is.
+- Demo sign-in has no passwords, and sessions are lost when the server restarts. Anyone who can open it can act as any role and shares the same data, so never put real data in it.
 - Payments, gateways and card update links are simulated. No money moves and no messages are sent.
 - The built-in rules understand limited wording.
 - The audit log detects edited entries, but not removal of the newest ones.
@@ -135,4 +146,4 @@ data/       Local SQLite database, created on first run
 |---|---|
 | `Port 8787 is already in use` or `Found another Vite dev process` | Another copy is running. Use it, or press `Ctrl+C` in its terminal |
 | `.env not found` | Harmless. The app uses the built-in rules |
-| The panel says "Parsed by built-in rules" although a key is set | Restart the app, then check **Audit trail** for `planner.fallback` |
+| The panel says "Parsed by built-in rules" although a key is set | Restart the app, then check **Audit trail** for a **Planner fallback** entry |

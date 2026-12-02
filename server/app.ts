@@ -29,6 +29,11 @@ export function createApp(db: Db, engine: Engine, dist?: string) {
 
   app.disable("x-powered-by");
   app.use(express.json({ limit: "20kb" }));
+  // Responses depend on who is signed in, so a proxy or CDN must never store them.
+  app.use("/api", (_req, res, next) => {
+    res.set("Cache-Control", "no-store, no-transform");
+    next();
+  });
 
   const sessionId = (req: Request) =>
     req.headers.cookie?.split(";").map((c) => c.trim()).find((c) => c.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1);
@@ -36,7 +41,7 @@ export function createApp(db: Db, engine: Engine, dist?: string) {
   const signedIn = (req: Request): User => {
     const userId = sessions.get(sessionId(req) ?? "");
     const user = userId && getUser(db, userId);
-    if (!user) throw new RequestError(401, "Choose a demo user first.");
+    if (!user) throw new RequestError(401, "Your session has ended. Reload the page.");
     return user;
   };
 
@@ -54,7 +59,7 @@ export function createApp(db: Db, engine: Engine, dist?: string) {
     sessions.delete(sessionId(req) ?? "");
     const id = randomUUID();
     sessions.set(id, userId);
-    res.cookie(COOKIE, id, { httpOnly: true, sameSite: "strict" }).status(204).end();
+    res.cookie(COOKIE, id, { httpOnly: true, sameSite: "strict", secure: process.env.NODE_ENV === "production" }).status(204).end();
   });
 
   app.get("/api/me", (req, res) => {
@@ -93,8 +98,8 @@ export function createApp(db: Db, engine: Engine, dist?: string) {
 
   app.get("/api/stream", (req, res) => {
     const user = signedIn(req);
-    res.set({ "Content-Type": "text/event-stream", "Cache-Control": "no-cache" });
-    res.flushHeaders();
+    res.set({ "Content-Type": "text/event-stream", "X-Accel-Buffering": "no" });
+    res.write(": connected\n\n");
     const send = (run: Run) => {
       if (run.userId === user.id) res.write(`data: ${JSON.stringify(run)}\n\n`);
     };

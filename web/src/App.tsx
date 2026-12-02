@@ -23,6 +23,7 @@ export function App() {
   const [users, setUsers] = useState<User[]>([]);
   const [me, setMe] = useState<Me>();
   const [error, setError] = useState<string>();
+  const [waking, setWaking] = useState(false);
 
   const signIn = useCallback(async (userId: string) => {
     try {
@@ -34,13 +35,32 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    api<User[]>("/users").then(setUsers, (e: Error) => setError(e.message));
-    // Resume the current demo user, or start as the manager.
-    api<Me>("/me").then(setMe, () => signIn("u_manager"));
+    let stopped = false;
+    const boot = async () => {
+      // A free host sleeps when idle and takes about a minute to wake.
+      for (let attempt = 1; !stopped; attempt++) {
+        try {
+          const found = await api<User[]>("/users");
+          if (stopped) return;
+          setUsers(found);
+          // Resume the current demo user, or start as the manager.
+          await api<Me>("/me").then(setMe, () => signIn("u_manager"));
+          return;
+        } catch (e) {
+          if (attempt === 40) return setError((e as Error).message);
+          setWaking(true);
+          await new Promise((r) => setTimeout(r, 3000));
+        }
+      }
+    };
+    void boot();
+    return () => {
+      stopped = true;
+    };
   }, [signIn]);
 
   if (error) return <p className="boot" role="alert">{error} Check that the API is running, then reload.</p>;
-  if (!me) return <p className="boot">Loading…</p>;
+  if (!me) return <p className="boot" role="status">{waking ? "Starting the demo server. This can take about a minute…" : "Loading…"}</p>;
   return <Console key={me.user.id} me={me} users={users} onSwitch={signIn} />;
 }
 
@@ -94,13 +114,24 @@ function Console({ me, users, onSwitch }: { me: Me; users: User[]; onSwitch: (id
     if (target) navigate(target);
   }, [active, navigate]);
 
+  // Live updates can be blocked by a proxy, so a running workflow is also polled.
+  const running = active?.status === "running";
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(() => void api<Run[]>("/runs").then((all) => {
+      setRuns(all);
+      setVersion((v) => v + 1);
+    }, () => {}), 1500);
+    return () => clearInterval(timer);
+  }, [running]);
+
   const act = useCallback(async (request: () => Promise<Run>) => {
     setBusy(true);
     setError(undefined);
     try {
       const run = await request();
-      // A live update may already have delivered a newer copy, so only fill the gap.
-      setRuns((all) => (all.some((r) => r.id === run.id) ? all : [run, ...all]));
+      // If a live update was newer than this reply, polling puts it right.
+      upsert(run);
       setActiveId(run.id);
       return true;
     } catch (e) {
@@ -109,7 +140,7 @@ function Console({ me, users, onSwitch }: { me: Me; users: User[]; onSwitch: (id
     } finally {
       setBusy(false);
     }
-  }, []);
+  }, [upsert]);
 
   const submit = async (goal: string) => {
     if (!goal.trim() || busy) return;
